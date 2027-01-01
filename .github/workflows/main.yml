@@ -1,5 +1,5 @@
 
-name: Build AutoPilot V7 APK
+name: AutoPilot V7 APK Builder
 
 on:
   workflow_dispatch:
@@ -12,44 +12,53 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Download project files
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Extract Android project ZIP
+      - name: Extract project ZIP
         run: |
-          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+          set -e
+          ZIP=$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)
           test -n "$ZIP"
-          mkdir source
-          unzip -q "$ZIP" -d source
-          PROJECT_DIR=$(dirname "$(find source -name settings.gradle -print -quit)")
+          mkdir project
+          unzip -q "$ZIP" -d project
+          SETTINGS=$(find project -name settings.gradle -o -name settings.gradle.kts | head -n 1)
+          test -n "$SETTINGS"
+          PROJECT_DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Complete Android SDK setup
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+          packages: 'platform-tools'
 
-      - name: Install Android SDK
+      - name: Install Android SDK 35
         run: |
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
-          yes | sdkmanager --licenses
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
-        run: gradle -p "$PROJECT_DIR" :app:assembleDebug
+      - name: Build AutoPilot V7
+        run: |
+          gradle -p "$PROJECT_DIR" --no-daemon :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: AutoPilotV7-APK
-          path: source/**/app/build/outputs/apk/debug/app-debug.apk
+          name: AutoPilotV7-Installable-APK
+          path: project/**/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 7
